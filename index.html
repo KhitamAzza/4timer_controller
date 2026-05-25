@@ -1,0 +1,1225 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>4-Player Timer</title>
+    <script src="https://unpkg.com/mqtt/dist/mqtt.min.js"></script>
+    <style>
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+            background: #0f172a;
+            color: #e2e8f0;
+            min-height: 100vh;
+            display: flex;
+            flex-direction: column;
+        }
+
+        /* ─── Setup ─── */
+        #setup {
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            padding: 2rem;
+            gap: 1.5rem;
+        }
+
+        #setup h1 {
+            font-size: 1.75rem;
+            color: #38bdf8;
+            text-align: center;
+        }
+
+        .setup-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+            gap: 1rem;
+            width: 100%;
+            max-width: 800px;
+        }
+
+        .player-setup {
+            background: #1e293b;
+            padding: 1.25rem;
+            border-radius: 12px;
+            border: 2px solid #334155;
+            display: flex;
+            flex-direction: column;
+            gap: 0.75rem;
+        }
+
+        .player-setup h3 {
+            color: #94a3b8;
+            font-size: 0.85rem;
+            text-transform: uppercase;
+            letter-spacing: 0.05em;
+        }
+
+        .player-setup input {
+            background: #0f172a;
+            border: 2px solid #475569;
+            color: #e2e8f0;
+            padding: 0.75rem;
+            border-radius: 8px;
+            font-size: 1rem;
+            width: 100%;
+        }
+
+        .player-setup input:focus { outline: none; border-color: #38bdf8; }
+
+        .time-input-group {
+            display: flex;
+            align-items: center;
+            gap: 0.5rem;
+        }
+
+        .time-input-group input {
+            text-align: center;
+            width: 70px;
+            font-variant-numeric: tabular-nums;
+        }
+
+        .time-input-group span {
+            color: #64748b;
+            font-size: 0.85rem;
+        }
+
+        /* ─── Buttons ─── */
+        .btn {
+            background: #38bdf8;
+            color: #0f172a;
+            border: none;
+            padding: 0.75rem 1.5rem;
+            font-size: 1rem;
+            font-weight: 700;
+            border-radius: 10px;
+            cursor: pointer;
+            transition: all 0.15s;
+            text-transform: uppercase;
+            letter-spacing: 0.03em;
+        }
+
+        .btn:hover { background: #7dd3fc; transform: translateY(-1px); }
+        .btn:active { transform: translateY(0); }
+
+        .btn-small {
+            padding: 0.4rem 0.9rem;
+            font-size: 0.8rem;
+            border-radius: 6px;
+        }
+
+        .btn-secondary {
+            background: #475569;
+            color: #e2e8f0;
+        }
+
+        .btn-secondary:hover { background: #64748b; }
+
+        .btn-success {
+            background: #22c55e;
+            color: #fff;
+        }
+
+        .btn-success:hover { background: #4ade80; }
+
+        .btn-danger {
+            background: #ef4444;
+            color: #fff;
+        }
+
+        .btn-danger:hover { background: #f87171; }
+
+        .btn-warning {
+            background: #eab308;
+            color: #000;
+        }
+
+        .btn-warning:hover { background: #facc15; }
+
+        /* ─── Game ─── */
+        #game {
+            flex: 1;
+            display: none;
+            flex-direction: column;
+            padding: 1rem;
+            gap: 1rem;
+        }
+
+        #announcement {
+            display: none;
+            background: #ef4444;
+            color: #fff;
+            padding: 0.75rem 1rem;
+            border-radius: 8px;
+            text-align: center;
+            font-weight: 700;
+            font-size: 1rem;
+            animation: slideDown 0.3s ease;
+            cursor: pointer;
+        }
+
+        @keyframes slideDown {
+            from { opacity: 0; transform: translateY(-10px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+
+        .game-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+
+        .game-header h2 {
+            color: #38bdf8;
+            font-size: 1.2rem;
+        }
+
+        #remote-panel {
+            display: none;
+            text-align: center;
+        }
+
+        .qr-box {
+            display: inline-flex;
+            align-items: center;
+            gap: 0.75rem;
+            background: #1e293b;
+            padding: 0.5rem 1rem;
+            border-radius: 12px;
+            border: 1px solid #334155;
+        }
+
+        .qr-box img {
+            width: 80px;
+            height: 80px;
+            display: block;
+            background: white;
+            padding: 3px;
+            border-radius: 6px;
+        }
+
+        .qr-info {
+            text-align: left;
+        }
+
+        .qr-label {
+            font-size: 0.7rem;
+            color: #94a3b8;
+            text-transform: uppercase;
+            letter-spacing: 0.05em;
+        }
+
+        .qr-room {
+            font-family: monospace;
+            font-size: 1.2rem;
+            color: #facc15;
+            font-weight: 800;
+        }
+
+        .qr-hint {
+            font-size: 0.65rem;
+            color: #64748b;
+        }
+
+        .game-grid {
+            display: grid;
+            grid-template-columns: repeat(2, 1fr);
+            gap: 1rem;
+            flex: 1;
+        }
+
+        @media (max-width: 640px) {
+            .game-grid { grid-template-columns: 1fr; }
+        }
+
+        .player-card {
+            background: #1e293b;
+            border: 3px solid #334155;
+            border-radius: 16px;
+            padding: 1.25rem;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            gap: 0.6rem;
+            cursor: pointer;
+            transition: all 0.2s ease;
+            position: relative;
+            user-select: none;
+            -webkit-tap-highlight-color: transparent;
+            min-height: 220px;
+        }
+
+        .player-card:hover { border-color: #475569; transform: scale(1.01); }
+
+        .player-card.ready { border-color: #334155; }
+        .player-card.running {
+            border-color: #22c55e;
+            background: #064e3b;
+            box-shadow: 0 0 20px rgba(34, 197, 94, 0.1);
+        }
+        .player-card.paused {
+            border-color: #eab308;
+            background: #422006;
+        }
+        .player-card.finished {
+            border-color: #ef4444;
+            background: #450a0a;
+            cursor: default;
+        }
+        .player-card.finished:hover { transform: none; border-color: #ef4444; }
+
+        .card-header {
+            position: absolute;
+            top: 0.75rem;
+            left: 0.75rem;
+            display: flex;
+            align-items: center;
+        }
+
+        .player-number {
+            background: #334155;
+            color: #94a3b8;
+            width: 30px;
+            height: 30px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            border-radius: 50%;
+            font-size: 0.85rem;
+            font-weight: 800;
+        }
+
+        .player-card.running .player-number { background: #22c55e; color: #fff; }
+        .player-card.paused .player-number { background: #eab308; color: #000; }
+        .player-card.finished .player-number { background: #ef4444; color: #fff; }
+
+        .player-name {
+            font-size: 1.4rem;
+            font-weight: 700;
+            text-align: center;
+            word-break: break-word;
+            margin-top: 1.25rem;
+            color: #e2e8f0;
+        }
+
+        .timer-display {
+            font-size: 3.5rem;
+            font-weight: 800;
+            font-variant-numeric: tabular-nums;
+            color: #94a3b8;
+            line-height: 1;
+            font-family: 'SF Mono', Monaco, monospace;
+        }
+
+        .player-card.running .timer-display { color: #4ade80; }
+        .player-card.paused .timer-display { color: #facc15; }
+        .player-card.finished .timer-display { color: #f87171; }
+
+        .status-text {
+            font-size: 0.8rem;
+            text-transform: uppercase;
+            letter-spacing: 0.12em;
+            font-weight: 700;
+            color: #64748b;
+        }
+
+        .player-card.running .status-text { color: #4ade80; }
+        .player-card.paused .status-text { color: #facc15; }
+        .player-card.finished .status-text { color: #f87171; }
+
+        .card-actions {
+            display: flex;
+            gap: 0.5rem;
+            margin-top: 0.5rem;
+            min-height: 36px;
+            align-items: center;
+            justify-content: center;
+        }
+
+        .replace-form {
+            display: none;
+            flex-direction: column;
+            gap: 0.5rem;
+            width: 100%;
+            align-items: center;
+            margin-top: 0.5rem;
+        }
+
+        .replace-form input[type="text"] {
+            background: #0f172a;
+            border: 2px solid #38bdf8;
+            color: #e2e8f0;
+            padding: 0.5rem;
+            border-radius: 8px;
+            font-size: 1rem;
+            text-align: center;
+            width: 80%;
+        }
+
+        .time-row {
+            display: flex;
+            gap: 0.5rem;
+            align-items: center;
+        }
+
+        .time-row input {
+            background: #0f172a;
+            border: 2px solid #475569;
+            color: #e2e8f0;
+            padding: 0.5rem;
+            border-radius: 8px;
+            font-size: 1rem;
+            text-align: center;
+            width: 60px;
+            font-variant-numeric: tabular-nums;
+        }
+
+        .time-row input:focus { outline: none; border-color: #38bdf8; }
+
+        .time-row span {
+            color: #94a3b8;
+            font-size: 0.85rem;
+        }
+
+        .replace-form .hint-text {
+            font-size: 0.7rem;
+            color: #94a3b8;
+        }
+
+        .keyboard-hint {
+            text-align: center;
+            color: #64748b;
+            font-size: 0.8rem;
+            padding: 0.5rem;
+        }
+
+        .keyboard-hint kbd {
+            background: #334155;
+            padding: 0.15rem 0.4rem;
+            border-radius: 4px;
+            font-family: monospace;
+            border: 1px solid #475569;
+        }
+
+        /* ─── Remote UI ─── */
+        #remote {
+            display: none;
+            min-height: 100vh;
+            background: #0f172a;
+            padding: 1rem;
+            flex-direction: column;
+            gap: 1rem;
+        }
+
+        .remote-header {
+            text-align: center;
+            padding: 0.5rem;
+        }
+
+        .remote-header h1 {
+            color: #38bdf8;
+            font-size: 1.4rem;
+        }
+
+        .remote-room {
+            font-family: monospace;
+            font-size: 1.2rem;
+            color: #facc15;
+            font-weight: 800;
+            margin-top: 0.25rem;
+        }
+
+        .remote-status {
+            color: #94a3b8;
+            font-size: 0.85rem;
+            min-height: 1.5rem;
+        }
+
+        .remote-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 1rem;
+            flex: 1;
+        }
+
+        @media (max-width: 640px) {
+            .remote-grid { grid-template-columns: 1fr; }
+        }
+
+        .remote-card {
+            background: #1e293b;
+            border: 3px solid #334155;
+            border-radius: 16px;
+            padding: 1rem;
+            display: flex;
+            flex-direction: column;
+            gap: 0.5rem;
+            transition: all 0.2s;
+        }
+
+        .remote-card.running { border-color: #22c55e; }
+        .remote-card.paused { border-color: #eab308; }
+        .remote-card.finished { border-color: #ef4444; }
+
+        .r-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+
+        .r-number {
+            background: #334155;
+            color: #94a3b8;
+            width: 28px;
+            height: 28px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            border-radius: 50%;
+            font-size: 0.8rem;
+            font-weight: 800;
+        }
+
+        .remote-card.running .r-number { background: #22c55e; color: #fff; }
+        .remote-card.paused .r-number { background: #eab308; color: #000; }
+        .remote-card.finished .r-number { background: #ef4444; color: #fff; }
+
+        .r-name {
+            font-size: 1.1rem;
+            font-weight: 700;
+            color: #e2e8f0;
+            text-align: right;
+            flex: 1;
+            margin-left: 0.5rem;
+        }
+
+        .r-timer {
+            font-size: 2.2rem;
+            font-weight: 800;
+            font-family: 'SF Mono', monospace;
+            color: #94a3b8;
+            text-align: center;
+            margin: 0.25rem 0;
+        }
+
+        .remote-card.running .r-timer { color: #4ade80; }
+        .remote-card.paused .r-timer { color: #facc15; }
+        .remote-card.finished .r-timer { color: #f87171; }
+
+        .r-status {
+            font-size: 0.75rem;
+            text-transform: uppercase;
+            letter-spacing: 0.1em;
+            color: #64748b;
+            font-weight: 700;
+            text-align: center;
+        }
+
+        .remote-card.running .r-status { color: #4ade80; }
+        .remote-card.paused .r-status { color: #facc15; }
+        .remote-card.finished .r-status { color: #f87171; }
+
+        .r-actions {
+            display: flex;
+            gap: 0.4rem;
+            flex-wrap: wrap;
+            margin-top: 0.25rem;
+        }
+
+        .r-actions button {
+            flex: 1;
+            min-width: 50px;
+        }
+
+        .r-form {
+            display: none;
+            flex-direction: column;
+            gap: 0.4rem;
+            margin-top: 0.5rem;
+        }
+
+        .r-form input {
+            background: #0f172a;
+            border: 2px solid #38bdf8;
+            color: #e2e8f0;
+            padding: 0.5rem;
+            border-radius: 8px;
+            font-size: 0.95rem;
+            text-align: center;
+            width: 100%;
+        }
+
+        .r-form .r-time-row {
+            display: flex;
+            gap: 0.4rem;
+            align-items: center;
+            justify-content: center;
+        }
+
+        .r-form .r-time-row input {
+            width: 55px;
+            border-color: #475569;
+        }
+
+        .r-form .r-time-row span {
+            color: #94a3b8;
+            font-size: 0.8rem;
+        }
+
+        .r-form .r-hint {
+            font-size: 0.7rem;
+            color: #94a3b8;
+            text-align: center;
+        }
+
+        .r-form .r-btns {
+            display: flex;
+            gap: 0.4rem;
+        }
+
+        .r-form .r-btns button {
+            flex: 1;
+        }
+    </style>
+</head>
+<body>
+
+    <!-- ═══ SETUP (Host only) ═══ -->
+    <div id="setup">
+        <h1>⏱️ 4-Player Timer</h1>
+        <div class="setup-grid">
+            <div class="player-setup">
+                <h3>Player 1</h3>
+                <input type="text" id="name1" placeholder="Player 1" value="Player 1">
+                <div class="time-input-group">
+                    <input type="number" id="min1" value="5" min="0" max="999">
+                    <span>min</span>
+                    <input type="number" id="sec1" value="0" min="0" max="59">
+                    <span>sec</span>
+                </div>
+            </div>
+            <div class="player-setup">
+                <h3>Player 2</h3>
+                <input type="text" id="name2" placeholder="Player 2" value="Player 2">
+                <div class="time-input-group">
+                    <input type="number" id="min2" value="5" min="0" max="999">
+                    <span>min</span>
+                    <input type="number" id="sec2" value="0" min="0" max="59">
+                    <span>sec</span>
+                </div>
+            </div>
+            <div class="player-setup">
+                <h3>Player 3</h3>
+                <input type="text" id="name3" placeholder="Player 3" value="Player 3">
+                <div class="time-input-group">
+                    <input type="number" id="min3" value="5" min="0" max="999">
+                    <span>min</span>
+                    <input type="number" id="sec3" value="0" min="0" max="59">
+                    <span>sec</span>
+                </div>
+            </div>
+            <div class="player-setup">
+                <h3>Player 4</h3>
+                <input type="text" id="name4" placeholder="Player 4" value="Player 4">
+                <div class="time-input-group">
+                    <input type="number" id="min4" value="5" min="0" max="999">
+                    <span>min</span>
+                    <input type="number" id="sec4" value="0" min="0" max="59">
+                    <span>sec</span>
+                </div>
+            </div>
+        </div>
+        <button class="btn" onclick="startGame()">Start Timer</button>
+    </div>
+
+    <!-- ═══ GAME (Host only) ═══ -->
+    <div id="game">
+        <div id="announcement" onclick="hideAnnouncement()"></div>
+
+        <div class="game-header">
+            <h2>⏱️ Match</h2>
+            <button class="btn btn-secondary btn-small" onclick="resetGame()">Reset</button>
+        </div>
+
+        <div id="remote-panel">
+            <div class="qr-box">
+                <img id="qr-img" src="" alt="Remote QR">
+                <div class="qr-info">
+                    <div class="qr-label">Remote Control</div>
+                    <div class="qr-room" id="room-code-display">----</div>
+                    <div class="qr-hint">Scan with phone • Use mobile data</div>
+                </div>
+            </div>
+        </div>
+
+        <div class="game-grid">
+            <div class="player-card ready" id="card-0" onclick="handleCardClick(0)">
+                <div class="card-header"><div class="player-number">1</div></div>
+                <div class="player-name" id="name-0">Player 1</div>
+                <div class="timer-display" id="timer-0">05:00</div>
+                <div class="status-text" id="status-0">Ready — Tap to Start</div>
+                <div class="card-actions" id="actions-0"></div>
+                <div class="replace-form" id="replace-0">
+                    <input type="text" id="replace-name-0" placeholder="New Player Name" onkeydown="if(event.key==='Enter')confirmReplace(0)">
+                    <div class="time-row">
+                        <input type="number" id="replace-min-0" value="5" min="0" max="999"><span>min</span>
+                        <input type="number" id="replace-sec-0" value="0" min="0" max="59"><span>sec</span>
+                    </div>
+                    <div class="hint-text">Set time for new player</div>
+                    <div style="display:flex; gap:0.5rem;">
+                        <button class="btn btn-small btn-success" onclick="event.stopPropagation(); confirmReplace(0)">Start New</button>
+                        <button class="btn btn-small btn-secondary" onclick="event.stopPropagation(); cancelReplace(0)">Cancel</button>
+                    </div>
+                </div>
+            </div>
+
+            <div class="player-card ready" id="card-1" onclick="handleCardClick(1)">
+                <div class="card-header"><div class="player-number">2</div></div>
+                <div class="player-name" id="name-1">Player 2</div>
+                <div class="timer-display" id="timer-1">05:00</div>
+                <div class="status-text" id="status-1">Ready — Tap to Start</div>
+                <div class="card-actions" id="actions-1"></div>
+                <div class="replace-form" id="replace-1">
+                    <input type="text" id="replace-name-1" placeholder="New Player Name" onkeydown="if(event.key==='Enter')confirmReplace(1)">
+                    <div class="time-row">
+                        <input type="number" id="replace-min-1" value="5" min="0" max="999"><span>min</span>
+                        <input type="number" id="replace-sec-1" value="0" min="0" max="59"><span>sec</span>
+                    </div>
+                    <div class="hint-text">Set time for new player</div>
+                    <div style="display:flex; gap:0.5rem;">
+                        <button class="btn btn-small btn-success" onclick="event.stopPropagation(); confirmReplace(1)">Start New</button>
+                        <button class="btn btn-small btn-secondary" onclick="event.stopPropagation(); cancelReplace(1)">Cancel</button>
+                    </div>
+                </div>
+            </div>
+
+            <div class="player-card ready" id="card-2" onclick="handleCardClick(2)">
+                <div class="card-header"><div class="player-number">3</div></div>
+                <div class="player-name" id="name-2">Player 3</div>
+                <div class="timer-display" id="timer-2">05:00</div>
+                <div class="status-text" id="status-2">Ready — Tap to Start</div>
+                <div class="card-actions" id="actions-2"></div>
+                <div class="replace-form" id="replace-2">
+                    <input type="text" id="replace-name-2" placeholder="New Player Name" onkeydown="if(event.key==='Enter')confirmReplace(2)">
+                    <div class="time-row">
+                        <input type="number" id="replace-min-2" value="5" min="0" max="999"><span>min</span>
+                        <input type="number" id="replace-sec-2" value="0" min="0" max="59"><span>sec</span>
+                    </div>
+                    <div class="hint-text">Set time for new player</div>
+                    <div style="display:flex; gap:0.5rem;">
+                        <button class="btn btn-small btn-success" onclick="event.stopPropagation(); confirmReplace(2)">Start New</button>
+                        <button class="btn btn-small btn-secondary" onclick="event.stopPropagation(); cancelReplace(2)">Cancel</button>
+                    </div>
+                </div>
+            </div>
+
+            <div class="player-card ready" id="card-3" onclick="handleCardClick(3)">
+                <div class="card-header"><div class="player-number">4</div></div>
+                <div class="player-name" id="name-3">Player 4</div>
+                <div class="timer-display" id="timer-3">05:00</div>
+                <div class="status-text" id="status-3">Ready — Tap to Start</div>
+                <div class="card-actions" id="actions-3"></div>
+                <div class="replace-form" id="replace-3">
+                    <input type="text" id="replace-name-3" placeholder="New Player Name" onkeydown="if(event.key==='Enter')confirmReplace(3)">
+                    <div class="time-row">
+                        <input type="number" id="replace-min-3" value="5" min="0" max="999"><span>min</span>
+                        <input type="number" id="replace-sec-3" value="0" min="0" max="59"><span>sec</span>
+                    </div>
+                    <div class="hint-text">Set time for new player</div>
+                    <div style="display:flex; gap:0.5rem;">
+                        <button class="btn btn-small btn-success" onclick="event.stopPropagation(); confirmReplace(3)">Start New</button>
+                        <button class="btn btn-small btn-secondary" onclick="event.stopPropagation(); cancelReplace(3)">Cancel</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="keyboard-hint">
+            Desktop: <kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd> <kbd>4</kbd> to start / pause • Mobile: tap card
+        </div>
+    </div>
+
+    <!-- ═══ REMOTE (Phone) ═══ -->
+    <div id="remote">
+        <div class="remote-header">
+            <h1>Remote Control</h1>
+            <div class="remote-room" id="remote-room">----</div>
+            <div class="remote-status" id="remote-status">Connecting...</div>
+        </div>
+        <div class="remote-grid" id="remote-grid"></div>
+    </div>
+
+    <script>
+        /* ─────────────────────────────
+           CONFIG
+           ───────────────────────────── */
+        const BROKER = 'wss://broker.hivemq.com:8884/mqtt';
+        const DEFAULT_MINUTES = 5;
+        const DEFAULT_SECONDS = 0;
+
+        /* ─────────────────────────────
+           STATE
+           ───────────────────────────── */
+        let players = [];
+        let timerInterval = null;
+        let announceTimeout = null;
+        let mqttClient = null;
+        let roomId = null;
+        let topicCmd = null;
+        let topicState = null;
+
+        const urlParams = new URLSearchParams(window.location.search);
+        const isRemote = urlParams.get('mode') === 'remote';
+
+        /* ─────────────────────────────
+           UTILS
+           ───────────────────────────── */
+        function formatTime(seconds) {
+            if (seconds <= 0) return "00:00";
+            const m = Math.floor(seconds / 60);
+            const s = Math.floor(seconds % 60);
+            return `${m.toString().padStart(2,'0')}:${s.toString().padStart(2,'0')}`;
+        }
+
+        function getState(p) {
+            if (p.finished) return 'finished';
+            if (p.running) return 'running';
+            if (p.remaining === p.originalTime) return 'ready';
+            return 'paused';
+        }
+
+        /* ─────────────────────────────
+           REMOTE MODE ENTRY
+           ───────────────────────────── */
+        if (isRemote) {
+            document.getElementById('setup').style.display = 'none';
+            document.getElementById('game').style.display = 'none';
+            document.getElementById('remote').style.display = 'flex';
+            initRemote();
+        }
+
+        /* ─────────────────────────────
+           HOST: GAME LOGIC (unchanged)
+           ───────────────────────────── */
+        function startGame() {
+            players = [];
+            for (let i = 0; i < 4; i++) {
+                const name = document.getElementById(`name${i+1}`).value.trim() || `Player ${i+1}`;
+                const mins = parseInt(document.getElementById(`min${i+1}`).value) || 0;
+                const secs = parseInt(document.getElementById(`sec${i+1}`).value) || 0;
+                const total = mins * 60 + secs;
+
+                players.push({
+                    name: name,
+                    originalTime: total,
+                    remaining: total,
+                    running: false,
+                    finished: false
+                });
+
+                document.getElementById(`name-${i}`).textContent = name;
+                document.getElementById(`replace-name-${i}`).value = '';
+                document.getElementById(`replace-${i}`).style.display = 'none';
+                document.getElementById(`actions-${i}`).style.display = 'flex';
+                document.getElementById(`replace-min-${i}`).value = DEFAULT_MINUTES;
+                document.getElementById(`replace-sec-${i}`).value = DEFAULT_SECONDS;
+            }
+
+            hideAnnouncement();
+            initMqttHost();
+            document.getElementById('setup').style.display = 'none';
+            document.getElementById('game').style.display = 'flex';
+            updateAll();
+        }
+
+        function resetGame() {
+            stopTimer();
+            hideAnnouncement();
+            if (mqttClient) { mqttClient.end(); mqttClient = null; }
+            roomId = null; topicCmd = null; topicState = null;
+            document.getElementById('remote-panel').style.display = 'none';
+            document.getElementById('game').style.display = 'none';
+            document.getElementById('setup').style.display = 'flex';
+        }
+
+        function updateAll() {
+            for (let i = 0; i < 4; i++) updateDisplay(i);
+        }
+
+        function updateDisplay(i) {
+            const p = players[i];
+            const state = getState(p);
+            const card = document.getElementById(`card-${i}`);
+            const timerEl = document.getElementById(`timer-${i}`);
+            const statusEl = document.getElementById(`status-${i}`);
+            const actionsEl = document.getElementById(`actions-${i}`);
+
+            timerEl.textContent = formatTime(p.remaining);
+            document.getElementById(`name-${i}`).textContent = p.name;
+
+            card.className = 'player-card ' + state;
+
+            switch(state) {
+                case 'ready':
+                    statusEl.textContent = 'Ready — Tap to Start';
+                    actionsEl.innerHTML = '';
+                    break;
+                case 'running':
+                    statusEl.textContent = 'Running';
+                    actionsEl.innerHTML = `<button class="btn btn-small btn-success" onclick="event.stopPropagation(); finishEarly(${i})">✓ Done</button>`;
+                    break;
+                case 'paused':
+                    statusEl.textContent = 'Paused — Tap to Resume';
+                    actionsEl.innerHTML = `<button class="btn btn-small btn-success" onclick="event.stopPropagation(); finishEarly(${i})">✓ Done</button>`;
+                    break;
+                case 'finished':
+                    statusEl.textContent = p.remaining === 0 ? 'Time Up' : 'Finished';
+                    actionsEl.innerHTML = `<button class="btn btn-small btn-secondary" onclick="event.stopPropagation(); showReplace(${i})">New Player</button>`;
+                    break;
+            }
+
+            publishState();
+        }
+
+        function handleCardClick(i) {
+            const p = players[i];
+            if (p.finished) return;
+            p.running = !p.running;
+            updateDisplay(i);
+            if (p.running && !timerInterval) startTimerLoop();
+        }
+
+        function finishEarly(i) {
+            const p = players[i];
+            p.finished = true;
+            p.running = false;
+            updateDisplay(i);
+        }
+
+        function showReplace(i) {
+            document.getElementById(`actions-${i}`).style.display = 'none';
+            document.getElementById(`replace-${i}`).style.display = 'flex';
+            document.getElementById(`replace-name-${i}`).focus();
+        }
+
+        function cancelReplace(i) {
+            document.getElementById(`replace-${i}`).style.display = 'none';
+            document.getElementById(`actions-${i}`).style.display = 'flex';
+            document.getElementById(`replace-name-${i}`).value = '';
+        }
+
+        function confirmReplace(i) {
+            const nameInput = document.getElementById(`replace-name-${i}`);
+            const minInput = document.getElementById(`replace-min-${i}`);
+            const secInput = document.getElementById(`replace-sec-${i}`);
+
+            const newName = nameInput.value.trim() || `Player ${i+1}`;
+            const mins = parseInt(minInput.value) || 0;
+            const secs = parseInt(secInput.value) || 0;
+            const total = mins * 60 + secs;
+
+            players[i].name = newName;
+            players[i].originalTime = total;
+            players[i].remaining = total;
+            players[i].finished = false;
+            players[i].running = false;
+
+            nameInput.value = '';
+            minInput.value = DEFAULT_MINUTES;
+            secInput.value = DEFAULT_SECONDS;
+
+            cancelReplace(i);
+            updateDisplay(i);
+        }
+
+        function showAnnouncement(text) {
+            const el = document.getElementById('announcement');
+            el.textContent = text + ' — click to dismiss';
+            el.style.display = 'block';
+            if (announceTimeout) clearTimeout(announceTimeout);
+            announceTimeout = setTimeout(() => hideAnnouncement(), 5000);
+        }
+
+        function hideAnnouncement() {
+            const el = document.getElementById('announcement');
+            el.style.display = 'none';
+            if (announceTimeout) { clearTimeout(announceTimeout); announceTimeout = null; }
+        }
+
+        function startTimerLoop() {
+            if (timerInterval) return;
+            timerInterval = setInterval(() => {
+                let anyRunning = false;
+                for (let i = 0; i < 4; i++) {
+                    const p = players[i];
+                    if (p.running && !p.finished) {
+                        anyRunning = true;
+                        p.remaining--;
+                        if (p.remaining <= 0) {
+                            p.remaining = 0;
+                            p.finished = true;
+                            p.running = false;
+                            showAnnouncement(`${p.name} - Waktu sudah habis`);
+                        }
+                        updateDisplay(i);
+                    }
+                }
+                if (!anyRunning) { clearInterval(timerInterval); timerInterval = null; }
+            }, 1000);
+        }
+
+        function stopTimer() {
+            if (timerInterval) { clearInterval(timerInterval); timerInterval = null; }
+        }
+
+        /* ─────────────────────────────
+           HOST: MQTT
+           ───────────────────────────── */
+        function initMqttHost() {
+            roomId = Math.random().toString(36).substring(2, 10).toUpperCase();
+            topicCmd = `timer/${roomId}/cmd`;
+            topicState = `timer/${roomId}/state`;
+
+            document.getElementById('room-code-display').textContent = roomId;
+            const remoteUrl = `${window.location.origin}${window.location.pathname}?mode=remote&room=${roomId}`;
+            document.getElementById('qr-img').src =
+                `https://api.qrserver.com/v1/create-qr-code/?size=150x150&data=${encodeURIComponent(remoteUrl)}`;
+            document.getElementById('remote-panel').style.display = 'block';
+
+            mqttClient = mqtt.connect(BROKER);
+            mqttClient.on('connect', () => {
+                mqttClient.subscribe(topicCmd);
+            });
+            mqttClient.on('message', (t, msg) => {
+                if (t !== topicCmd) return;
+                try { handleRemoteCommand(JSON.parse(msg.toString())); } catch(e) {}
+            });
+        }
+
+        function handleRemoteCommand(data) {
+            if (!data || data.player == null || data.player < 0 || data.player > 3) return;
+            const i = data.player;
+
+            if (data.action === 'toggle') {
+                handleCardClick(i);
+            } else if (data.action === 'done') {
+                if (!players[i].finished) finishEarly(i);
+            } else if (data.action === 'rename' && data.name) {
+                players[i].name = data.name.trim();
+                updateDisplay(i);
+            } else if (data.action === 'replace') {
+                const mins = parseInt(data.minutes) || 0;
+                const secs = parseInt(data.seconds) || 0;
+                players[i].name = (data.name || `Player ${i+1}`).trim();
+                players[i].originalTime = mins * 60 + secs;
+                players[i].remaining = players[i].originalTime;
+                players[i].finished = false;
+                players[i].running = false;
+                updateDisplay(i);
+            }
+        }
+
+        function publishState() {
+            if (!mqttClient || !mqttClient.connected || !topicState) return;
+            const payload = players.map(p => ({
+                name: p.name,
+                remaining: p.remaining,
+                originalTime: p.originalTime,
+                running: p.running,
+                finished: p.finished
+            }));
+            mqttClient.publish(topicState, JSON.stringify(payload));
+        }
+
+        /* ─────────────────────────────
+           REMOTE: UI & LOGIC
+           ───────────────────────────── */
+        let remoteState = [{},{},{},{}];
+
+        function initRemote() {
+            roomId = urlParams.get('room');
+            if (!roomId) {
+                document.getElementById('remote-status').textContent = 'No room code in URL';
+                return;
+            }
+            topicState = `timer/${roomId}/state`;
+            topicCmd = `timer/${roomId}/cmd`;
+
+            document.getElementById('remote-room').textContent = roomId;
+            buildRemoteUI();
+
+            mqttClient = mqtt.connect(BROKER);
+            mqttClient.on('connect', () => {
+                document.getElementById('remote-status').textContent = 'Connected';
+                mqttClient.subscribe(topicState);
+            });
+            mqttClient.on('message', (t, msg) => {
+                if (t !== topicState) return;
+                try {
+                    const state = JSON.parse(msg.toString());
+                    if (Array.isArray(state) && state.length === 4) {
+                        remoteState = state;
+                        updateRemoteUI();
+                    }
+                } catch(e) {}
+            });
+            mqttClient.on('offline', () => {
+                document.getElementById('remote-status').textContent = 'Offline — retrying...';
+            });
+        }
+
+        function buildRemoteUI() {
+            const grid = document.getElementById('remote-grid');
+            grid.innerHTML = '';
+            for (let i = 0; i < 4; i++) {
+                grid.innerHTML += `
+                    <div class="remote-card ready" id="r-card-${i}">
+                        <div class="r-header">
+                            <div class="r-number">${i+1}</div>
+                            <div class="r-name" id="r-name-${i}">--</div>
+                        </div>
+                        <div class="r-timer" id="r-timer-${i}">--:--</div>
+                        <div class="r-status" id="r-status-${i}">Waiting...</div>
+                        <div class="r-actions" id="r-actions-${i}"></div>
+                        <div class="r-form" id="r-edit-${i}">
+                            <input type="text" id="r-edit-input-${i}" placeholder="New Name" onkeydown="if(event.key==='Enter')sendRename(${i})">
+                            <div class="r-btns">
+                                <button class="btn btn-small btn-success" onclick="sendRename(${i})">Save</button>
+                                <button class="btn btn-small btn-secondary" onclick="cancelRemoteEdit(${i})">Cancel</button>
+                            </div>
+                        </div>
+                        <div class="r-form" id="r-replace-${i}">
+                            <input type="text" id="r-rep-name-${i}" placeholder="New Player Name">
+                            <div class="r-time-row">
+                                <input type="number" id="r-rep-min-${i}" value="5" min="0" max="999"><span>min</span>
+                                <input type="number" id="r-rep-sec-${i}" value="0" min="0" max="59"><span>sec</span>
+                            </div>
+                            <div class="r-hint">Set time for new player</div>
+                            <div class="r-btns">
+                                <button class="btn btn-small btn-success" onclick="sendReplace(${i})">Start New</button>
+                                <button class="btn btn-small btn-secondary" onclick="cancelRemoteReplace(${i})">Cancel</button>
+                            </div>
+                        </div>
+                    </div>
+                `;
+            }
+        }
+
+        function updateRemoteUI() {
+            for (let i = 0; i < 4; i++) {
+                const p = remoteState[i];
+                if (!p) continue;
+
+                const state = p.finished ? 'finished' : p.running ? 'running' : (p.remaining === p.originalTime) ? 'ready' : 'paused';
+                const card = document.getElementById(`r-card-${i}`);
+                const nameEl = document.getElementById(`r-name-${i}`);
+                const timerEl = document.getElementById(`r-timer-${i}`);
+                const statusEl = document.getElementById(`r-status-${i}`);
+                const actionsEl = document.getElementById(`r-actions-${i}`);
+
+                card.className = 'remote-card ' + state;
+                nameEl.textContent = p.name || `Player ${i+1}`;
+                timerEl.textContent = formatTime(p.remaining);
+
+                // Hide forms if state changed underneath them
+                document.getElementById(`r-edit-${i}`).style.display = 'none';
+                document.getElementById(`r-replace-${i}`).style.display = 'none';
+
+                switch(state) {
+                    case 'ready':
+                        statusEl.textContent = 'Ready';
+                        actionsEl.innerHTML = `<button class="btn btn-small btn-success" onclick="sendToggle(${i})">▶ Start</button>`;
+                        break;
+                    case 'running':
+                        statusEl.textContent = 'Running';
+                        actionsEl.innerHTML = `
+                            <button class="btn btn-small btn-warning" onclick="sendToggle(${i})">⏸ Pause</button>
+                            <button class="btn btn-small btn-success" onclick="sendDone(${i})">✓ Done</button>
+                            <button class="btn btn-small btn-secondary" onclick="showRemoteEdit(${i})">✎ Name</button>
+                        `;
+                        break;
+                    case 'paused':
+                        statusEl.textContent = 'Paused';
+                        actionsEl.innerHTML = `
+                            <button class="btn btn-small btn-success" onclick="sendToggle(${i})">▶ Resume</button>
+                            <button class="btn btn-small btn-success" onclick="sendDone(${i})">✓ Done</button>
+                            <button class="btn btn-small btn-secondary" onclick="showRemoteEdit(${i})">✎ Name</button>
+                        `;
+                        break;
+                    case 'finished':
+                        statusEl.textContent = p.remaining === 0 ? 'Time Up' : 'Finished';
+                        actionsEl.innerHTML = `<button class="btn btn-small btn-secondary" onclick="showRemoteReplace(${i})">New Player</button>`;
+                        break;
+                }
+            }
+        }
+
+        function sendCmd(data) {
+            if (!mqttClient || !mqttClient.connected) {
+                document.getElementById('remote-status').textContent = 'Not connected';
+                return;
+            }
+            mqttClient.publish(topicCmd, JSON.stringify(data));
+        }
+
+        function sendToggle(i) { sendCmd({action:'toggle', player:i}); }
+        function sendDone(i) { sendCmd({action:'done', player:i}); }
+
+        function showRemoteEdit(i) {
+            document.getElementById(`r-actions-${i}`).style.display = 'none';
+            document.getElementById(`r-edit-${i}`).style.display = 'flex';
+            document.getElementById(`r-edit-input-${i}`).value = remoteState[i].name || '';
+            document.getElementById(`r-edit-input-${i}`).focus();
+        }
+
+        function cancelRemoteEdit(i) {
+            document.getElementById(`r-edit-${i}`).style.display = 'none';
+            document.getElementById(`r-actions-${i}`).style.display = 'flex';
+        }
+
+        function sendRename(i) {
+            const val = document.getElementById(`r-edit-input-${i}`).value.trim();
+            if (val) sendCmd({action:'rename', player:i, name:val});
+            cancelRemoteEdit(i);
+        }
+
+        function showRemoteReplace(i) {
+            document.getElementById(`r-actions-${i}`).style.display = 'none';
+            document.getElementById(`r-replace-${i}`).style.display = 'flex';
+            document.getElementById(`r-rep-name-${i}`).focus();
+        }
+
+        function cancelRemoteReplace(i) {
+            document.getElementById(`r-replace-${i}`).style.display = 'none';
+            document.getElementById(`r-actions-${i}`).style.display = 'flex';
+        }
+
+        function sendReplace(i) {
+            const name = document.getElementById(`r-rep-name-${i}`).value.trim() || `Player ${i+1}`;
+            const mins = parseInt(document.getElementById(`r-rep-min-${i}`).value) || 0;
+            const secs = parseInt(document.getElementById(`r-rep-sec-${i}`).value) || 0;
+            sendCmd({action:'replace', player:i, name:name, minutes:mins, seconds:secs});
+            cancelRemoteReplace(i);
+        }
+
+        /* ─────────────────────────────
+           KEYBOARD
+           ───────────────────────────── */
+        document.addEventListener('keydown', (e) => {
+            if (document.getElementById('game').style.display === 'none') return;
+            if (document.activeElement.tagName === 'INPUT') {
+                if (e.key === 'Enter') document.activeElement.blur();
+                return;
+            }
+            if (e.key >= '1' && e.key <= '4') {
+                handleCardClick(parseInt(e.key) - 1);
+            }
+        });
+    </script>
+</body>
+</html>
